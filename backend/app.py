@@ -1,10 +1,29 @@
-from flask import Flask, request
+# backend/app.py
+import os
+from flask import Flask, request, session
 from sqlalchemy import select
+from werkzeug.security import generate_password_hash, check_password_hash
+
 from database import Base, SessionLocal, engine
 from models import Student
+from validation import validate_student
 
 app = Flask(__name__)
+
+# Signed session cookie key (local classroom development fallback)
+app.secret_key = os.environ.get("SECRET_KEY", "dev-only-change-me")
+
+# Classroom demo credentials (hashed via Werkzeug)
+DEMO_USER = {
+    "username": "demo",
+    "password_hash": generate_password_hash("change-me"),
+}
+
+# Create missing SQLite database tables on boot (Record and Student)
 Base.metadata.create_all(engine)
+
+
+# --- Serializers ---
 
 def student_to_dict(student):
     return {
@@ -15,9 +34,23 @@ def student_to_dict(student):
         "status": student.status,
     }
 
+
+# --- Helpers ---
+
+def require_login():
+    """Authorization check helper for protected endpoints."""
+    if "username" not in session:
+        return {"error": "Login required"}, 401
+    return None
+
+
+# --- Health ---
+
 @app.get("/api/health")
 def health():
     return {"status": "ok"}
+
+# --- Students ---
 
 @app.get("/api/students")
 def list_students():
@@ -25,37 +58,72 @@ def list_students():
         items = db.scalars(select(Student).order_by(Student.id)).all()
         return [student_to_dict(item) for item in items]
 
+
 @app.post("/api/students")
 def create_student():
-    data = request.get_json(silent=True) or {}
-    fullName = str(data.get("fullName", "")).strip()
+    denied = require_login()
+    if denied:
+        return denied
 
-    if not fullName:
-        return {"error": "fullName is required"}, 400
+    errors, cleaned = validate_student(request.get_json(silent=True))
+    if errors:
+        return {"errors": errors}, 400
 
     student = Student(
-        fullName=fullName,
-        studentNumber=str(data.get("studentNumber", "")).strip(),
-        program=str(data.get("program", "")).strip(),
-        status=str(data.get("status", "Enrolled")).strip() or "Enrolled",
+        fullName=cleaned["fullName"],
+        studentNumber=cleaned["studentNumber"],
+        program=cleaned["program"],
+        status=cleaned["status"],
     )
-    
+
     with SessionLocal() as db:
         db.add(student)
         db.commit()
         db.refresh(student)
         return student_to_dict(student), 201
 
+
 @app.delete("/api/students/<int:student_id>")
 def delete_student(student_id):
+    denied = require_login()
+    if denied:
+        return denied
+
     with SessionLocal() as db:
         student = db.get(Student, student_id)
         if student is None:
             return {"error": "Student not found"}, 404
-        
+
         db.delete(student)
         db.commit()
         return "", 204
+
+
+# --- Authentication & Session Endpoints ---
+
+@app.post("/api/login")
+def login():
+    data = request.get_json(silent=True) or {}
+    username = str(data.get("username", "")).strip()
+    pwd = str(data.get("password", ""))
+
+    if username != DEMO_USER["username"] or not check_password_hash(DEMO_USER["password_hash"], pwd):
+        return {"error": "Invalid credentials"}, 401
+
+    session["username"] = username
+    return {"username": username}
+
+
+@app.get("/api/session")
+def session_status():
+    return {"username": session.get("username")}
+
+
+@app.post("/api/logout")
+def logout():
+    session.clear()
+    return {"ok": True}
+
 
 if __name__ == "__main__":
     app.run(debug=True)

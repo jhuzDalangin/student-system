@@ -31,17 +31,17 @@ export default function StudentForm({ onAdd }) {
     <form onSubmit={handleSubmit}>
       <label>
         Full Name
-        <input value={fullName} onChange={(e) => setFullName(e.target.value)} />
+        <input required maxLength={120} value={fullName} onChange={(e) => setFullName(e.target.value)} />
       </label>
 
       <label>
         Student Number
-        <input value={studentNumber} onChange={(e) => setStudentNumber(e.target.value)} />
+        <input required maxLength={50} value={studentNumber} onChange={(e) => setStudentNumber(e.target.value)} />
       </label>
 
       <label>
         Program
-        <input value={program} onChange={(e) => setProgram(e.target.value)} />
+        <input required maxLength={120} value={program} onChange={(e) => setProgram(e.target.value)} />
       </label>
 
       <label>

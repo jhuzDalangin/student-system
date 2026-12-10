@@ -1,31 +1,59 @@
 import { useEffect, useState } from "react";
+import LoginForm from "../components/LoginForm.jsx";
 import StudentForm from "../components/StudentForm.jsx";
 import StudentList from "../components/StudentList.jsx";
+import { getSessionStatus, login, logout } from "../services/authApi.js";
 import { createStudent, deleteStudentApi, getStudents } from "../services/studentsApi.js";
 
 export default function StudentsPage() {
   const [students, setStudents] = useState([]);
+  const [username, setUsername] = useState(null);
   const [status, setStatus] = useState("loading");
   const [apiError, setApiError] = useState("");
 
   useEffect(() => {
-    getStudents()
-      .then((data) => {
+    Promise.all([getSessionStatus(), getStudents()])
+      .then(([session, data]) => {
+        setUsername(session.username);
         setStudents(data);
         setStatus("success");
       })
-      .catch(() => {
-        setStatus("error");
-      });
+      .catch(() => setStatus("error"));
   }, []);
+
+  function handleExpiredSession(error) {
+    if (error.status === 401) {
+      setUsername(null);
+      setApiError("Your session has expired. Please log in again.");
+      return true;
+    }
+    return false;
+  }
+
+  async function handleLogin(credentials) {
+    const result = await login(credentials); // LoginForm shows any error
+    setApiError("");
+    setUsername(result.username);
+  }
+
+  async function handleLogout() {
+    setApiError("");
+    try {
+      await logout();
+      setUsername(null);
+    } catch (error) {
+      setApiError(error.message);
+    }
+  }
 
   async function addStudent(studentData) {
     setApiError("");
     try {
-      const createdStudent = await createStudent(studentData);
-      setStudents((current) => [createdStudent, ...current]);
+      const created = await createStudent(studentData);
+      setStudents((current) => [...current, created]);
     } catch (error) {
-      setApiError(error.message);
+      handleExpiredSession(error);
+      throw error; // let StudentForm keep its fields and show the message
     }
   }
 
@@ -35,7 +63,7 @@ export default function StudentsPage() {
       await deleteStudentApi(id);
       setStudents((current) => current.filter((student) => student.id !== id));
     } catch (error) {
-      setApiError(error.message);
+      if (!handleExpiredSession(error)) setApiError(error.message);
     }
   }
 
@@ -46,13 +74,20 @@ export default function StudentsPage() {
     <main className="students-container">
       <h1>Students</h1>
       {apiError && <p role="alert" style={{ color: "#ef4444" }}>{apiError}</p>}
-      
+
+      <LoginForm currentUser={username} onLogin={handleLogin} onLogout={handleLogout} />
+
       <div className="content-layout">
-        <div className="form-column">
-          <StudentForm onAdd={addStudent} />
-        </div>
+        {username && (
+          <div className="form-column">
+            <StudentForm onAdd={addStudent} />
+          </div>
+        )}
         <div className="list-column">
-          <StudentList students={students} onDelete={deleteStudent} />
+          <StudentList
+            students={students}
+            onDelete={username ? deleteStudent : undefined}
+          />
         </div>
       </div>
     </main>
