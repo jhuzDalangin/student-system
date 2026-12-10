@@ -9,3 +9,30 @@ export async function getStudents() {
   }
   return response.json();
 }
+
+export async function createStudent(payload) {
+  const response = await fetch(`${API_BASE_URL}/api/students`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  const data = await response.json().catch(() => null);
+
+  if (!response.ok) {
+    const error = new Error(
+      data?.error || `Could not create student (${response.status})`
+    );
+    error.status = response.status;
+    error.fieldErrors = data?.errors || null;
+    throw error;
+  }
+
+  if (
+    !data ||
+    !Number.isInteger(data.id) ||
+    typeof data.fullName !== "string"
+  ) {
+    throw new Error("Unexpected create response. Reload the list before retrying.");
+  }
+  return data;
+}

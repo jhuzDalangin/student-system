@@ -62,10 +62,6 @@ def list_students():
 
 @app.post("/api/students")
 def create_student():
-    denied = require_login()
-    if denied:
-        return denied
-
     errors, cleaned = validate_student(request.get_json(silent=True))
     if errors:
         return {"errors": errors}, 400
