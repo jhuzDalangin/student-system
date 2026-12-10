@@ -42,3 +42,15 @@ export async function deleteStudentApi(id) {
   }
   // 204 No Content: nothing to parse
 }
+
+export async function updateStudentApi(id, payload) {
+  const response = await fetch(`/api/students/${id}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!response.ok) {
+    throw await readError(response, `Could not update student (${response.status})`);
+  }
+  return response.json();
+}

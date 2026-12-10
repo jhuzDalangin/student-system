@@ -3,7 +3,12 @@ import LoginForm from "../components/LoginForm.jsx";
 import StudentForm from "../components/StudentForm.jsx";
 import StudentList from "../components/StudentList.jsx";
 import { getSessionStatus, login, logout } from "../services/authApi.js";
-import { createStudent, deleteStudentApi, getStudents } from "../services/studentsApi.js";
+import {
+  createStudent,
+  deleteStudentApi,
+  getStudents,
+  updateStudentApi,
+} from "../services/studentsApi.js";
 
 export default function StudentsPage() {
   const [students, setStudents] = useState([]);
@@ -67,6 +72,19 @@ export default function StudentsPage() {
     }
   }
 
+  async function updateStudent(id, payload) {
+    setApiError("");
+    try {
+      const updated = await updateStudentApi(id, payload);
+      setStudents((current) =>
+        current.map((student) => (student.id === updated.id ? updated : student))
+      );
+    } catch (error) {
+      handleExpiredSession(error);
+      throw error; // the card's edit form shows the message
+    }
+  }
+
   if (status === "loading") return <p>Loading students...</p>;
   if (status === "error") return <p>Unable to load students from the API.</p>;
 
@@ -86,6 +104,7 @@ export default function StudentsPage() {
         <div className="list-column">
           <StudentList
             students={students}
+            onUpdate={username ? updateStudent : undefined}
             onDelete={username ? deleteStudent : undefined}
           />
         </div>

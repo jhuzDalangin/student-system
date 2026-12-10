@@ -19,7 +19,7 @@ DEMO_USER = {
     "password_hash": generate_password_hash("change-me"),
 }
 
-# Create missing SQLite database tables on boot (Record and Student)
+# Create missing SQLite database tables on boot
 Base.metadata.create_all(engine)
 
 
@@ -49,6 +49,7 @@ def require_login():
 @app.get("/api/health")
 def health():
     return {"status": "ok"}
+
 
 # --- Students ---
 
@@ -83,6 +84,31 @@ def create_student():
         return student_to_dict(student), 201
 
 
+# Check order for protected routes: login (401) -> validation (400) -> lookup (404)
+@app.put("/api/students/<int:student_id>")
+def update_student(student_id):
+    denied = require_login()
+    if denied:
+        return denied
+
+    errors, cleaned = validate_student(request.get_json(silent=True))
+    if errors:
+        return {"errors": errors}, 400
+
+    with SessionLocal() as db:
+        student = db.get(Student, student_id)
+        if student is None:
+            return {"error": "Student not found"}, 404
+
+        student.fullName = cleaned["fullName"]
+        student.studentNumber = cleaned["studentNumber"]
+        student.program = cleaned["program"]
+        student.status = cleaned["status"]
+        db.commit()
+        db.refresh(student)
+        return student_to_dict(student)
+
+
 @app.delete("/api/students/<int:student_id>")
 def delete_student(student_id):
     denied = require_login()
@@ -96,7 +122,7 @@ def delete_student(student_id):
 
         db.delete(student)
         db.commit()
-        return "", 204
+        return {"ok": True}
 
 
 # --- Authentication & Session Endpoints ---
@@ -107,7 +133,9 @@ def login():
     username = str(data.get("username", "")).strip()
     pwd = str(data.get("password", ""))
 
-    if username != DEMO_USER["username"] or not check_password_hash(DEMO_USER["password_hash"], pwd):
+    if username != DEMO_USER["username"] or not check_password_hash(
+        DEMO_USER["password_hash"], pwd
+    ):
         return {"error": "Invalid credentials"}, 401
 
     session["username"] = username
